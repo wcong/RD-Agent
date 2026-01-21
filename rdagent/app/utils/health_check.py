@@ -50,13 +50,14 @@ def check_and_list_free_ports(start_port=19899, max_ports=10) -> None:
         logger.info(f"Port 19899 is not occupied, you can run the `rdagent ui` command")
 
 
-def test_chat(chat_model, chat_api_key, chat_api_base):
+def test_chat(chat_model, chat_api_key, chat_api_base, chat_api_version):
     logger.info(f"🧪 Testing chat model: {chat_model}")
     try:
         if chat_api_base is None:
             response: ModelResponse = completion(
                 model=chat_model,
                 api_key=chat_api_key,
+                api_version=chat_api_version,
                 messages=[
                     {"role": "user", "content": "Hello!"},
                 ],
@@ -77,13 +78,14 @@ def test_chat(chat_model, chat_api_key, chat_api_base):
         return False
 
 
-def test_embedding(embedding_model, embedding_api_key, embedding_api_base):
+def test_embedding(embedding_model, embedding_api_key, embedding_api_base, embedding_api_version):
     logger.info(f"🧪 Testing embedding model: {embedding_model}")
     try:
         response = embedding(
             model=embedding_model,
             api_key=embedding_api_key,
             api_base=embedding_api_base,
+            api_version=embedding_api_version,
             input="Hello world!",
         )
         logger.info("✅ Embedding test passed.")
@@ -106,6 +108,8 @@ def env_check():
         embedding_model = os.getenv("EMBEDDING_MODEL")
         embedding_api_key = os.getenv("LITELLM_PROXY_API_KEY")
         embedding_api_base = os.getenv("LITELLM_PROXY_API_BASE")
+        chat_api_version = None
+        embedding_api_version = None
         if "DEEPSEEK_API_BASE" in os.environ:
             chat_api_base = os.getenv("DEEPSEEK_API_BASE")
         elif "OPENAI_API_BASE" in os.environ:
@@ -119,14 +123,26 @@ def env_check():
         embedding_model = os.getenv("EMBEDDING_MODEL")
         embedding_api_key = chat_api_key
         embedding_api_base = chat_api_base
+        chat_api_version = None
+        embedding_api_version = None
+    elif "AZURE_API_KEY" in os.environ:
+        print(os.getenv("AZURE_API_KEY"))
+        chat_api_key = os.getenv("AZURE_API_KEY")
+        chat_api_base = os.getenv("AZURE_API_BASE")
+        chat_model = os.getenv("CHAT_MODEL")
+        chat_api_version = os.getenv("AZURE_API_VERSION")
+        embedding_model = os.getenv("EMBEDDING_MODEL")
+        embedding_api_key = chat_api_key
+        embedding_api_base = chat_api_base
+        embedding_api_version = chat_api_version
     else:
         logger.error("No valid configuration was found, please check your .env file.")
 
     logger.info("🚀 Starting test...\n")
     result_embedding = test_embedding(
-        embedding_model=embedding_model, embedding_api_key=embedding_api_key, embedding_api_base=embedding_api_base
+        embedding_model=embedding_model, embedding_api_key=embedding_api_key, embedding_api_base=embedding_api_base, embedding_api_version=embedding_api_version
     )
-    result_chat = test_chat(chat_model=chat_model, chat_api_key=chat_api_key, chat_api_base=chat_api_base)
+    result_chat = test_chat(chat_model=chat_model, chat_api_key=chat_api_key, chat_api_base=chat_api_base, chat_api_version=chat_api_version)
 
     if result_chat and result_embedding:
         logger.info("✅ All tests completed.")
