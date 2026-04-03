@@ -32,6 +32,7 @@ class QlibFactorHypothesisGen(FactorHypothesisGen):
             else "No previous hypothesis and feedback available since it's the first round."
         )
 
+        ## T is used here to load the output format and specification for hypothesis, which can help the agent better understand what kind of hypothesis we want, and how to generate it.
         context_dict = {
             "hypothesis_and_feedback": hypothesis_and_feedback,
             "last_hypothesis_and_feedback": last_hypothesis_and_feedback,
