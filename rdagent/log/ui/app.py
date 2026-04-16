@@ -1,4 +1,5 @@
 import argparse
+import math
 import re
 import textwrap
 from collections import defaultdict
@@ -127,6 +128,19 @@ if "all_metric_series" not in state:
 if "alpha_baseline_metrics" not in state:
     state.alpha_baseline_metrics = None
 
+if "token_costs" not in state:
+    state.token_costs = []
+
+if "token_cost_totals" not in state:
+    state.token_cost_totals = {
+        "calls": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_cost": 0.0,
+        "accumulated_cost": 0.0,
+        "last_model": None,
+    }
+
 
 def should_display(msg: Message):
     for t in state.excluded_tags + ["debug_tpl", "debug_llm"]:
@@ -242,6 +256,19 @@ def get_msgs_until(end_func: Callable[[Message], bool] = lambda _: True):
                             wrong_num,
                             none_num,
                         )
+                    elif "token_cost" in tags and isinstance(msg.content, dict):
+                        state.token_costs.append({"round": state.lround, **msg.content})
+                        tc = state.token_cost_totals
+                        tc["calls"] += 1
+                        tc["prompt_tokens"] += int(msg.content.get("prompt_tokens", 0) or 0)
+                        tc["completion_tokens"] += int(msg.content.get("completion_tokens", 0) or 0)
+                        cost_val = msg.content.get("cost")
+                        if isinstance(cost_val, (int, float)) and not math.isnan(cost_val):
+                            tc["total_cost"] += float(cost_val)
+                        acc_val = msg.content.get("accumulated_cost")
+                        if isinstance(acc_val, (int, float)) and not math.isnan(acc_val):
+                            tc["accumulated_cost"] = float(acc_val)
+                        tc["last_model"] = msg.content.get("model") or tc["last_model"]
                     elif "feedback" in tags and isinstance(msg.content, HypothesisFeedback):
                         state.h_decisions[state.lround] = msg.content.decision
 
@@ -287,6 +314,15 @@ def refresh(same_trace: bool = False):
     state.last_msg = None
     state.current_tags = []
     state.alpha_baseline_metrics = None
+    state.token_costs = []
+    state.token_cost_totals = {
+        "calls": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_cost": 0.0,
+        "accumulated_cost": 0.0,
+        "last_model": None,
+    }
 
 
 def evolving_feedback_window(wsf: FactorSingleFeedback | ModelSingleFeedback):
@@ -442,6 +478,17 @@ def summary_window():
             with hypotheses_c:
                 st.subheader("Hypotheses🏅", anchor="_hypotheses")
                 display_hypotheses(state.hypotheses, state.h_decisions, show_true_only)
+
+            if state.token_cost_totals["calls"] > 0:
+                st.subheader("AI Cost💰", anchor="_ai_cost")
+                tc = state.token_cost_totals
+                c1, c2, c3, c4 = st.columns(4)
+                c1.metric("Total Cost", f"${tc['total_cost']:.6f}")
+                c2.metric("Calls", f"{tc['calls']}")
+                c3.metric("Prompt Tokens", f"{tc['prompt_tokens']}")
+                c4.metric("Completion Tokens", f"{tc['completion_tokens']}")
+                if tc.get("last_model"):
+                    st.caption(f"Last model: {tc['last_model']} | Accumulated cost: ${tc['accumulated_cost']:.6f}")
 
             with chart_c:
                 if isinstance(state.scenario, QlibFactorScenario) and state.alpha_baseline_metrics is not None:
